@@ -558,7 +558,7 @@
       <div class="modal-header">
         <div>
           <h3>密钥库与模型渠道管理</h3>
-          <span class="hint-text" id="storePathHint">明文保存在 studio/profiles.json，可直接复制备份迁移</span>
+          <span class="hint-text" id="storePathHint">配置与密钥分开保存</span>
         </div>
         <button class="btn btn-icon" id="btnCloseKeyModal">×</button>
       </div>
@@ -567,7 +567,7 @@
         <div class="profile-sidebar">
           <div class="profile-sidebar-actions">
             <button class="btn btn-sm btn-primary" id="btnNewProfile">+ 新建渠道</button>
-            <button class="btn btn-sm btn-secondary" id="btnExportProfiles" title="导出明文 JSON 方便迁移">导出</button>
+            <button class="btn btn-sm btn-secondary" id="btnExportProfiles" title="导出配置，不包含密钥">导出</button>
             <button class="btn btn-sm btn-secondary" id="btnImportProfiles" title="从 JSON 导入">导入</button>
             <input type="file" id="importProfilesInput" accept="application/json,.json" hidden />
           </div>
@@ -624,13 +624,13 @@
           </div>
 
           <div class="form-row mt-8">
-            <label class="label-xs">密钥环境变量名（推荐：留空下方明文密钥时自动读取环境变量）</label>
+            <label class="label-xs">密钥环境变量名（也可使用本机凭据引用）</label>
             <input type="text" id="profApiKeyEnv" class="input mt-4" placeholder="如 VIDEO_API_KEY" />
           </div>
 
           <div class="form-row mt-8">
             <div class="row-between">
-              <label class="label-xs">API 密钥（明文保存到本地 profiles.json；配置环境变量时建议留空）</label>
+              <label class="label-xs">API 密钥（Windows 加密保存；其他系统请填写环境变量名）</label>
               <button type="button" class="chip" id="btnToggleKeyVis">显示明文</button>
             </div>
             <input type="password" id="profApiKey" class="input mt-4" placeholder="sk-... / xai-... / pst-...（留空则读取上方环境变量或本机凭据）" />

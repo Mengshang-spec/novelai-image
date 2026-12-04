@@ -19,12 +19,12 @@ const TINY_PNG = Buffer.from(
   'base64',
 );
 
-test('profile store persists plain JSON profiles with CRUD, active switching and import', t => {
+test('profile store persists profiles without secrets with CRUD, active switching and import', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-profiles-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'profiles.json');
 
-  const store = createProfileStore(file);
+  const store = createProfileStore(file, () => 'TEST_CREDENTIAL_REFERENCE');
   const initial = store.list();
   assert.equal(fs.existsSync(file), true);
   assert.equal(initial.profiles.length, 5);
@@ -49,10 +49,13 @@ test('profile store persists plain JSON profiles with CRUD, active switching and
   assert.equal(saved.profile.baseUrl, 'https://relay.example.com/v1');
   assert.equal(saved.profile.model, 'gpt-image-example');
 
-  // Confirm plain text storage on disk for easy migration
+  // Verify that saved profiles contain only credential references
   const rawDisk = JSON.parse(fs.readFileSync(file, 'utf8'));
   const diskItem = rawDisk.profiles.find(p => p.id === saved.profile.id);
-  assert.equal(diskItem.apiKey, 'sk-plain-test-key');
+  assert.equal(diskItem.apiKey, '');
+  assert.equal(diskItem.apiKeyEnv, 'TEST_CREDENTIAL_REFERENCE');
+  assert.ok(!JSON.stringify(saved).includes('sk-plain-test-key'));
+  assert.ok(!JSON.stringify(rawDisk).includes('sk-plain-test-key'));
 
   // Switch active profile
   store.setActive(saved.profile.id);
@@ -385,17 +388,18 @@ test('Studio sends custom image text-to-image requests and image downloads direc
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-direct-test-'));
   t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
   const profilesPath = path.join(tempDir, 'profiles.json');
-  const store = createProfileStore(profilesPath);
+  const store = createProfileStore(profilesPath, () => 'TEST_CREDENTIAL_REFERENCE');
   const { profile } = store.saveProfile({
     name: '本地模拟中转站',
     type: 'openai-image',
     baseUrl: `${relayOrigin}/v1`,
-    apiKey: 'sk-test-direct',
+    apiKeyEnv: 'STUDIO_TEST_DIRECT_KEY',
     models: ['gpt-image-example-direct'],
     translatePrompt: false,
   });
 
   const env = {
+    STUDIO_TEST_DIRECT_KEY: 'sk-test-direct',
     STUDIO_PROFILES_PATH: profilesPath,
     STUDIO_VIDEO_TASKS_PATH: path.join(tempDir, 'video-tasks.json'),
     NOVELAI_PROXY: relayOrigin,

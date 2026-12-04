@@ -1,3 +1,4 @@
+import { storeSecret } from './vault.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -204,7 +205,7 @@ function pickActiveForKind(profiles, preferredId, kind) {
   return profiles[0]?.id || '';
 }
 
-export function createProfileStore(filePath) {
+export function createProfileStore(filePath, protect = storeSecret) {
   const storePath = path.resolve(filePath);
 
   function ensureStore() {
@@ -213,6 +214,7 @@ export function createProfileStore(filePath) {
       writeStore(initial);
       return initial;
     }
+    let migrating = false;
     try {
       const raw = JSON.parse(fs.readFileSync(storePath, 'utf8').replace(/^\uFEFF/, ''));
       const rawProfiles = Array.isArray(raw?.profiles) ? raw.profiles : [];
@@ -234,15 +236,14 @@ export function createProfileStore(filePath) {
         writeStore(initial);
         return initial;
       }
+      migrating = profiles.some(profile => profile.apiKey);
       const activeProfileId = pickActiveForKind(profiles, raw?.activeProfileId, 'image');
       const activeVideoProfileId = pickActiveForKind(profiles, raw?.activeVideoProfileId, 'video');
-      return {
-        version: 1,
-        activeProfileId,
-        activeVideoProfileId,
-        profiles,
-      };
-    } catch {
+      const data = { version: 1, activeProfileId, activeVideoProfileId, profiles };
+      if (migrating) writeStore(data);
+      return data;
+    } catch (error) {
+      if (migrating) throw error;
       const initial = cloneDefaultStore();
       writeStore(initial);
       return initial;
@@ -250,6 +251,11 @@ export function createProfileStore(filePath) {
   }
 
   function writeStore(data) {
+    for (const profile of data.profiles) {
+      if (!profile.apiKey) continue;
+      profile.apiKeyEnv = protect(profile.apiKey);
+      profile.apiKey = '';
+    }
     fs.mkdirSync(path.dirname(storePath), { recursive: true });
     const tmp = `${storePath}.${process.pid}.${Date.now()}.tmp`;
     fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8');

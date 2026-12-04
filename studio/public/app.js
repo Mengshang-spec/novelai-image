@@ -1,10 +1,16 @@
 function loadStoredTransCfg() {
   try {
-    return JSON.parse(localStorage.getItem('nai_studio_trans') || '{}') || {};
+    const saved = JSON.parse(localStorage.getItem('nai_studio_trans') || '{}') || {};
+    const { apiKey, ...settings } = saved;
+    if (apiKey) localStorage.setItem('nai_studio_trans', JSON.stringify(settings));
+    return saved;
   } catch {
     return {};
   }
 }
+
+const legacyApiKey = localStorage.getItem('nai_studio_key') || '';
+localStorage.removeItem('nai_studio_key');
 
 const state = {
   mode: localStorage.getItem('studio_mode') === 'video' ? 'video' : 'image',
@@ -38,7 +44,7 @@ const state = {
   videoTasks: [],
   videoPollTimer: null,
   notifiedVideoDone: new Set(),
-  legacyApiKey: localStorage.getItem('nai_studio_key') || '',
+  legacyApiKey,
   transCfg: loadStoredTransCfg(),
 };
 
@@ -289,7 +295,7 @@ function applyProfilesData(data) {
   state.hasLocalNovelAIKey = Boolean(data.hasLocalNovelAIKey);
   state.envKeyStatus = data.envKeyStatus && typeof data.envKeyStatus === 'object' ? data.envKeyStatus : {};
   if (state.storePath) {
-    $('storePathHint').textContent = `配置保存在：${state.storePath}（推荐通过环境变量保存密钥，不落盘明文）`;
+    $('storePathHint').textContent = `配置保存在：${state.storePath}（密钥单独保存）`;
   }
   renderModeSwitch();
   renderProfileSelector();
@@ -1422,7 +1428,7 @@ function renderProfileList() {
     const typeLabel = p.type === 'novelai' ? 'NovelAI' : (p.type === 'openai-video' ? '🎬 视频' : '🎨 图像');
     const keyBadge = document.createElement('span');
     keyBadge.className = `badge-key-state${hasKey ? ' has-key' : ''}`;
-    keyBadge.textContent = hasKey ? (p.apiKey ? '已有Key' : (p.apiKeyEnv ? '环境变量Key' : '本机Key')) : '未填Key';
+    keyBadge.textContent = hasKey ? (p.apiKey ? '已有Key' : (p.apiKeyEnv?.startsWith('STUDIO_VAULT_') ? '本机加密Key' : (p.apiKeyEnv ? '环境变量Key' : '本机Key'))) : '未填Key';
     meta.appendChild(keyBadge);
     meta.append(` ${typeLabel} · ${p.model || '未填模型'}`);
     btn.appendChild(meta);
@@ -2248,13 +2254,13 @@ function bindEvents() {
     checkStatus();
   };
 
-  // 导出明文 JSON
+  // 导出配置，不导出本机凭据引用
   $('btnExportProfiles').onclick = () => {
     const payload = {
       version: 1,
       activeProfileId: state.activeProfileId,
       activeVideoProfileId: state.activeVideoProfileId,
-      profiles: state.profiles,
+      profiles: state.profiles.map(profile => ({ ...profile, apiKey: '', apiKeyEnv: profile.apiKeyEnv?.startsWith('STUDIO_VAULT_') ? '' : profile.apiKeyEnv })),
     };
     const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2263,7 +2269,7 @@ function bindEvents() {
     a.download = `studio-profiles-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    toast('已导出明文 profiles JSON', 'ok');
+    toast('已导出配置（不含密钥）', 'ok');
   };
 
   // 导入 JSON
@@ -2320,9 +2326,10 @@ function bindEvents() {
         apiKey: $('transApiKey').value.trim(),
         model: $('transModel').value.trim() || 'deepseek-chat',
       };
-      localStorage.setItem('nai_studio_trans', JSON.stringify(state.transCfg));
+      const { baseUrl, model } = state.transCfg;
+      localStorage.setItem('nai_studio_trans', JSON.stringify({ baseUrl, model }));
       $('transModal').hidden = true;
-      toast('AI 翻译设置已保存', 'ok');
+      toast('翻译设置已保存，密钥仅在当前页面有效', 'ok');
     };
   }
 }

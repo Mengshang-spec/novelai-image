@@ -1,3 +1,4 @@
+import { isVaultReference, readSecret } from './vault.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -70,6 +71,7 @@ function powershell(command) {
 function readEnvSecret(envName) {
   const clean = String(envName || '').trim();
   if (!clean || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(clean)) return '';
+  if (isVaultReference(clean)) return readSecret(clean);
   const direct = String(process.env[clean] || '').trim();
   if (direct) return direct;
   if (process.platform === 'win32') {
