@@ -1,0 +1,12 @@
+{
+  "prompt": "a small orange cat sleeping on a wooden windowsill, afternoon sunlight, anime illustration, detailed background",
+  "negative_prompt": "lowres, blurry, bad anatomy, text, watermark",
+  "model": "nai-diffusion-5-full",
+  "width": 832,
+  "height": 1216,
+  "steps": 28,
+  "scale": 7,
+  "seed": 12345,
+  "count": 1,
+  "output_dir": "outputs/novelai"
+}

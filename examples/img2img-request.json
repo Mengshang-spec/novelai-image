@@ -1,0 +1,16 @@
+{
+  "prompt": "a small orange cat, watercolor illustration, soft afternoon light",
+  "negative_prompt": "lowres, blurry, bad anatomy, text, watermark",
+  "image_path": "work/reference.png",
+  "action": "img2img",
+  "strength": 0.55,
+  "noise": 0,
+  "model": "nai-diffusion-5-full",
+  "width": 832,
+  "height": 1216,
+  "steps": 28,
+  "scale": 7,
+  "seed": 12345,
+  "count": 1,
+  "output_dir": "outputs/novelai"
+}

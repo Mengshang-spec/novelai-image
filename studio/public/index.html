@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Media Studio · 多模型生图 & 视频工作台</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- 顶部导航栏 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>AI Media Studio</span>
+        <span class="badge-local">LOCAL</span>
+      </div>
+      <!-- 图片 / 视频 模式切换 -->
+      <div class="mode-switch" id="modeSwitch" role="tablist" aria-label="工作模式切换">
+        <button type="button" class="mode-btn active" data-mode="image" role="tab" aria-selected="true">🎨 图像生成</button>
+        <button type="button" class="mode-btn" data-mode="video" role="tab" aria-selected="false">🎬 视频生成 <span class="badge-running" id="videoRunningBadge" hidden>0</span></button>
+      </div>
+      <div class="anlas-pill" id="anlasBadge" title="点击刷新当前渠道状态">
+        <span id="statusPillLabel">Anlas</span>: <strong id="anlasValue">--</strong>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="btn btn-ghost" id="btnTranslateCfg">AI 翻译</button>
+      <button class="btn btn-ghost" id="btnImportImg">导入图片</button>
+      <input type="file" id="importFileInput" accept="image/png,image/jpeg,image/webp" hidden />
+      <button class="btn btn-ghost" id="btnReset">重置工作台</button>
+      <button class="btn btn-key" id="btnApiKey" title="管理多套 API 密钥与中转站配置">
+        <span class="status-dot" id="keyStatusDot"></span>
+        <span id="keyStatusText">密钥库</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 三栏主体 -->
+  <main class="workspace">
+    <!-- 左侧控制面板 -->
+    <aside class="panel-left">
+      <div class="panel-scroll">
+        <!-- 密钥渠道与模型选择 -->
+        <section class="card">
+          <div class="row-between">
+            <label class="label">渠道 / 密钥</label>
+            <div class="inline-group" style="flex:1;justify-content:flex-end;">
+              <select id="profileSelect" class="select select-sm" style="max-width:190px;flex:1;"></select>
+              <button class="btn btn-icon" id="btnQuickManageProfiles" title="管理密钥库">⚙</button>
+            </div>
+          </div>
+
+          <div class="row-between mt-8">
+            <label class="label">模型</label>
+            <select id="modelSelect" class="select" style="max-width:230px;"></select>
+          </div>
+
+          <div class="mt-8" id="customModelRow" hidden>
+            <input type="text" id="customModelInput" class="input" placeholder="自定义模型 ID（如 gpt-image-example / grok-imagine-video）" />
+          </div>
+
+          <!-- NovelAI 专属：画师 / 预设 -->
+          <div class="row-between mt-8 nai-only" id="naiPresetRow">
+            <label class="label">画师 / 预设</label>
+            <div class="inline-group">
+              <select id="presetSelect" class="select select-sm">
+                <option value="">无预设</option>
+              </select>
+              <select id="artistSelect" class="select select-sm">
+                <option value="">无画师串</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-secondary" id="btnAddArtist">添加画师串</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btnEditArtist" disabled>编辑画师负面词</button>
+            </div>
+          </div>
+
+          <div class="hint-row mt-8">
+            <span id="profileSummaryHint" class="hint-text"></span>
+            <span id="providerTypeBadge" class="badge-count">NovelAI</span>
+          </div>
+        </section>
+
+        <!-- 提示词 -->
+        <section class="card">
+          <div class="tabs">
+            <button class="tab active" data-tab="pos">提示词</button>
+            <div class="tab-spacer"></div>
+            <label class="check-inline nai-only" id="qualityToggleWrap" title="自动附加画质标签">
+              <input type="checkbox" id="qualityToggle" checked />
+              <span>质量标签</span>
+            </label>
+            <label class="check-inline non-nai-only" id="translateToggleWrap" title="开启后会把中文提示词翻译成英文再发送" hidden>
+              <input type="checkbox" id="openaiTranslateCheck" />
+              <span>中译英</span>
+            </label>
+          </div>
+          <div class="tab-pane active" id="pane-pos">
+            <textarea id="promptInput" class="textarea" rows="5" placeholder="输入提示词（支持中英文），按 Ctrl+Enter 快速生成..."></textarea>
+            <div class="hint-row">
+              <span id="artistPreview" class="hint-text"></span>
+              <span class="hint-shortcut">Ctrl + Enter 生成</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 负面提示词：在正向提示词下方直接编辑 -->
+        <section class="card image-only" id="pane-neg">
+          <label class="label" for="negInput">负面提示词</label>
+            <div class="neg-presets">
+              <span class="label-xs">负面预设：</span>
+              <button class="chip" data-uc="default">默认增强</button>
+              <button class="chip" data-uc="heavy">重度</button>
+              <button class="chip" data-uc="light">轻度</button>
+              <button class="chip" data-uc="none">清空</button>
+            </div>
+            <label class="label-xs" for="negInput">通用负面词（当前填写内容优先保留）</label>
+            <textarea id="negInput" class="textarea mt-8" rows="4" placeholder="填写不想出现的内容，例如：lowres, blurry, bad anatomy..."></textarea>
+            <p class="hint-text mt-8" id="negativeProviderHint">生成时合并通用负面词与已启用的画师专属负面词。</p>
+          <div class="nai-only mt-10" id="artistNegativeSection">
+            <label class="check-inline">
+              <input type="checkbox" id="artistNegativeToggle" checked />
+              <span>附加当前画师串中保存的专属负面词</span>
+            </label>
+            <p class="hint-text mt-8" id="artistNegativeLabel">专属负面词请在画师串中编辑保存。</p>
+          </div>
+        </section>
+
+        <!-- 角色提示词 (NovelAI V4/V5 专属) -->
+        <section class="card collapsible nai-only" id="secCharacters">
+          <div class="card-header" data-toggle="secCharacters">
+            <div>
+              <span class="card-title">角色提示词（V4 / V5）</span>
+              <span class="badge-count" id="charCount">0</span>
+            </div>
+            <span class="chevron">▾</span>
+          </div>
+          <div class="card-body">
+            <div class="row-between mb-8">
+              <button class="btn btn-sm btn-secondary" id="btnAddChar">+ 添加角色</button>
+              <label class="check-inline">
+                <input type="checkbox" id="useCoordsCheck" />
+                <span>手动指定坐标</span>
+              </label>
+            </div>
+            <div id="charList" class="char-list"></div>
+          </div>
+        </section>
+
+        <!-- 无字连环漫 / 小说分镜（仅图像模式） -->
+        <section class="card collapsible collapsed image-only" id="secStoryboard">
+          <div class="card-header" data-toggle="secStoryboard">
+            <div>
+              <span class="card-title">无字连环漫（小说分镜）</span>
+              <span class="badge-tag" id="sbBadge" hidden>已启用</span>
+            </div>
+            <span class="chevron">▾</span>
+          </div>
+          <div class="card-body">
+            <div class="row-between mb-8">
+              <label class="label-xs">分镜模式</label>
+              <select id="sbModeSelect" class="select select-sm">
+                <option value="sequence">逐格连画并拼页（推荐·最稳）</option>
+                <option value="single">单图多格直出</option>
+              </select>
+            </div>
+            <div class="row-between mb-8">
+              <label class="label-xs">排版样式</label>
+              <select id="sbLayoutSelect" class="select select-sm">
+                <option value="strip-v">四格/多格竖条（条漫）</option>
+                <option value="grid-2x2">2×2 漫画页（田字）</option>
+                <option value="grid-2x3">2×3 漫画页（六格）</option>
+                <option value="strip-h">横向电影连环画</option>
+              </select>
+            </div>
+            <div class="mb-8">
+              <label class="label-xs">全局角色与画风锚定（每格自动复用，保持一致）</label>
+              <textarea id="sbGlobalInput" class="textarea mt-4" rows="2" placeholder="例: 1girl, silver hair, red eyes, school uniform, anime style"></textarea>
+            </div>
+            <div class="row-between mb-8">
+              <label class="check-inline" title="自动屏蔽对话框、文字、拟声词">
+                <input type="checkbox" id="sbNoTextCheck" checked />
+                <span>强制无文字 / 无气泡</span>
+              </label>
+              <button class="btn btn-sm btn-secondary" id="btnAddPanel">+ 添加一格</button>
+            </div>
+            <div id="sbPanelList" class="char-list"></div>
+            <div class="mt-10">
+              <button class="btn btn-primary btn-generate" id="btnGenStoryboard">生成无字连环漫</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 图生图 / 图像编辑 / 图生视频首帧参考图 -->
+        <section class="card collapsible collapsed" id="secImg2Img">
+          <div class="card-header" data-toggle="secImg2Img">
+            <div>
+              <span class="card-title" id="i2iCardTitle">图生图 Image2Image</span>
+              <span class="badge-tag" id="i2iBadge" hidden>已加载底图</span>
+            </div>
+            <span class="chevron">▾</span>
+          </div>
+          <div class="card-body">
+            <div class="dropzone" id="i2iDropzone">
+              <input type="file" id="i2iFileInput" accept="image/png,image/jpeg,image/webp" hidden />
+              <div id="i2iEmpty">
+                <p id="i2iEmptyText">点击或拖拽图片到此作为底图 / 参考图</p>
+              </div>
+              <div id="i2iPreviewWrap" hidden>
+                <img id="i2iPreviewImg" alt="底图预览" />
+                <div class="i2i-actions">
+                  <button class="btn btn-sm btn-secondary image-only" id="btnOpenInpaint">局部重绘遮罩</button>
+                  <button class="btn btn-sm btn-danger" id="btnClearI2i">移除图片</button>
+                </div>
+                <div id="maskStatusText" class="hint-text mt-4"></div>
+              </div>
+            </div>
+            <div class="slider-group mt-10 nai-only">
+              <div class="row-between">
+                <label class="label-xs">强度 (Strength)</label>
+                <span class="val" id="strengthVal">0.70</span>
+              </div>
+              <input type="range" id="strengthRange" min="0.01" max="1" step="0.01" value="0.7" />
+            </div>
+            <div class="slider-group mt-8 nai-only">
+              <div class="row-between">
+                <label class="label-xs">噪声 (Noise)</label>
+                <span class="val" id="noiseVal">0.00</span>
+              </div>
+              <input type="range" id="noiseRange" min="0" max="1" step="0.01" value="0" />
+            </div>
+            <p class="hint-text mt-8 openai-only" hidden>
+              OpenAI / 兼容图像 API / Grok 模式下，加载底图后会自动调用 /v1/images/edits 进行图生图编辑。
+            </p>
+            <p class="hint-text mt-8 video-only" hidden>
+              视频模式下加载图片将自动切换为「图生视频（首帧参考）」；也可以在画布中把刚生成的图片一键「转图生视频」。
+            </p>
+            <div class="video-ref-block video-only mt-10" id="videoRefBlock" hidden>
+              <div class="row-between">
+                <label class="label-xs">参考图（与首帧合计最多 4 张，单张 ≤10 MiB）</label>
+                <div class="inline-group">
+                  <button type="button" class="btn btn-sm btn-secondary" id="btnAddVideoRef">+ 添加参考图</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btnClearVideoRefs">清空</button>
+                </div>
+                <input type="file" id="videoRefFileInput" accept="image/png,image/jpeg,image/webp" multiple hidden />
+              </div>
+              <div class="video-ref-list mt-8" id="videoRefList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 图像设置（仅图像模式） -->
+        <section class="card image-only" id="imageSettingsCard">
+          <!-- NovelAI 像素尺寸 -->
+          <div class="nai-only" id="naiSizeBlock">
+            <div class="row-between mb-8">
+              <label class="label">图像尺寸</label>
+              <select id="sizePresetSelect" class="select select-sm">
+                <option value="832x1216">普通竖图 (832×1216)</option>
+                <option value="1216x832">普通横图 (1216×832)</option>
+                <option value="1024x1024">普通方图 (1024×1024)</option>
+                <option value="1024x1536">大图竖图 (1024×1536)</option>
+                <option value="1536x1024">大图横图 (1536×1024)</option>
+                <option value="1472x1472">大图方图 (1472×1472)</option>
+                <option value="custom">自定义</option>
+              </select>
+            </div>
+            <div class="size-inputs">
+              <input type="number" id="widthInput" class="input" value="832" step="64" min="64" max="2048" />
+              <button class="btn btn-icon" id="btnSwapSize" title="交换宽高">⇄</button>
+              <input type="number" id="heightInput" class="input" value="1216" step="64" min="64" max="2048" />
+            </div>
+          </div>
+
+          <!-- OpenAI / 兼容图像 API 尺寸 -->
+          <div class="openai-only" id="openaiSizeBlock" hidden>
+            <div class="row-between mb-8" id="openaiSizeRow">
+              <label class="label">输出尺寸</label>
+              <select id="openaiSizeSelect" class="select select-sm">
+                <option value="auto">自动 (auto)</option>
+                <option value="1024x1024" selected>方图 (1024×1024)</option>
+                <option value="1024x1536">竖图 (1024×1536)</option>
+                <option value="1536x1024">横图 (1536×1024)</option>
+                <option value="1024x1792">长竖图 (1024×1792)</option>
+                <option value="1792x1024">宽横图 (1792×1024)</option>
+                <option value="custom">自定义</option>
+              </select>
+            </div>
+            <div class="mt-4 mb-8" id="openaiCustomSizeRow" hidden>
+              <input type="text" id="openaiCustomSizeInput" class="input" placeholder="如 1024x1536（宽x高）" />
+            </div>
+
+            <!-- Grok 比例与分辨率 -->
+            <div id="grokAspectBlock" hidden>
+              <div class="row-between mb-8">
+                <label class="label">画幅比例</label>
+                <select id="grokAspectSelect" class="select select-sm">
+                  <option value="1:1">1:1 方图</option>
+                  <option value="2:3">2:3 竖图</option>
+                  <option value="3:2">3:2 横图</option>
+                  <option value="3:4">3:4 竖图</option>
+                  <option value="4:3">4:3 横图</option>
+                  <option value="9:16">9:16 手机竖屏</option>
+                  <option value="16:9">16:9 宽屏</option>
+                </select>
+              </div>
+              <div class="row-between mb-8">
+                <label class="label-xs">分辨率</label>
+                <select id="grokResolutionSelect" class="select select-sm">
+                  <option value="auto">默认</option>
+                  <option value="1k">1K</option>
+                  <option value="2k">2K</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="row-between mt-10">
+            <label class="label-xs">生成数量</label>
+            <div class="segmented" id="countSegmented">
+              <button class="seg active" data-count="1">1</button>
+              <button class="seg" data-count="2">2</button>
+              <button class="seg" data-count="3">3</button>
+              <button class="seg" data-count="4">4</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 视频参数设置（仅视频模式） -->
+        <section class="card video-only" id="videoParamsCard" hidden>
+          <div class="row-between">
+            <label class="label">视频画幅</label>
+            <select id="videoAspectSelect" class="select select-sm">
+              <option value="16:9" selected>16:9 横屏</option>
+              <option value="9:16">9:16 竖屏</option>
+              <option value="1:1">1:1 方屏</option>
+              <option value="4:3">4:3</option>
+              <option value="3:4">3:4</option>
+              <option value="3:2">3:2</option>
+              <option value="2:3">2:3</option>
+            </select>
+          </div>
+          <div class="row-between mt-8" id="videoDurationSelectRow">
+            <label class="label-xs">视频时长</label>
+            <select id="videoDurationSelect" class="select select-sm">
+              <option value="4">4 秒</option>
+              <option value="5" selected>5 秒</option>
+              <option value="6">6 秒</option>
+              <option value="8">8 秒</option>
+              <option value="10">10 秒</option>
+              <option value="12">12 秒</option>
+              <option value="15">15 秒</option>
+            </select>
+          </div>
+          <div class="mt-8" id="customDurationRow" hidden>
+            <div class="row-between">
+              <label class="label-xs">视频时长（1–60 秒）</label>
+              <div class="inline-group">
+                <input type="number" id="customDurationInput" class="input input-xs" min="1" max="60" step="1" value="6" />
+                <span class="label-xs">秒</span>
+              </div>
+            </div>
+            <div class="neg-presets mt-4" id="customDurationChips">
+              <button type="button" class="chip" data-custom-sec="5">5s</button>
+              <button type="button" class="chip" data-custom-sec="6">6s (默认)</button>
+              <button type="button" class="chip" data-custom-sec="10">10s</button>
+              <button type="button" class="chip" data-custom-sec="20">20s</button>
+              <button type="button" class="chip" data-custom-sec="60">60s</button>
+            </div>
+          </div>
+          <div class="row-between mt-8" id="videoResolutionRow">
+            <label class="label-xs">清晰度</label>
+            <select id="videoResolutionSelect" class="select select-sm">
+              <option value="480p">480p（快速）</option>
+              <option value="720p" selected>720p（标准）</option>
+              <option value="1080p">1080p（高清）</option>
+            </select>
+          </div>
+          <p class="hint-text mt-8" id="customSpecHint" hidden>
+            此协议输出固定 720p（横屏 1280×720 / 竖屏 720×1280），24fps 带音轨，超过 10 秒耗时更长。
+          </p>
+        </section>
+
+        <!-- 视频任务队列（仅视频模式，展示后台轮询进度） -->
+        <section class="card video-only" id="videoTaskCard" hidden>
+          <div class="row-between mb-8">
+            <span class="card-title">视频任务进度</span>
+            <span class="badge-count" id="videoTaskCount">0</span>
+          </div>
+          <div class="inline-group mb-8">
+            <input type="text" id="attachTaskIdInput" class="input input-sm" style="flex:1;" placeholder="输入 request_id 查询/接管原任务" />
+            <button type="button" class="btn btn-sm btn-secondary" id="btnAttachVideoTask">查询</button>
+          </div>
+          <div id="videoTaskList" class="video-task-list">
+            <p class="hint-text">提交后自动保存任务并后台轮询，完成后下载到本地并展示在画廊。</p>
+          </div>
+        </section>
+
+        <!-- NovelAI 高级参数 -->
+        <section class="card nai-only" id="naiParamsCard">
+          <div class="slider-group">
+            <div class="row-between">
+              <label class="label-xs">步数 (Steps)</label>
+              <span class="val" id="stepsVal">28</span>
+            </div>
+            <input type="range" id="stepsRange" min="1" max="50" step="1" value="28" />
+          </div>
+          <div class="slider-group mt-8">
+            <div class="row-between">
+              <label class="label-xs">提示词引导 (CFG Scale)</label>
+              <span class="val" id="scaleVal">7.0</span>
+            </div>
+            <input type="range" id="scaleRange" min="0" max="10" step="0.1" value="7" />
+          </div>
+          <div class="row-between mt-10">
+            <label class="label-xs">种子 (Seed)</label>
+            <div class="inline-group">
+              <input type="number" id="seedInput" class="input input-sm" placeholder="随机" min="0" max="4294967295" />
+              <button class="btn btn-icon" id="btnRandomSeed" title="清空以随机">🎲</button>
+            </div>
+          </div>
+          <div class="row-between mt-8">
+            <label class="label-xs">采样器</label>
+            <select id="samplerSelect" class="select select-sm">
+              <option value="k_euler_ancestral">Euler Ancestral（欧拉祖先）</option>
+              <option value="k_euler">Euler（欧拉）</option>
+              <option value="k_dpmpp_2s_ancestral">DPM++ 2S Ancestral</option>
+              <option value="k_dpmpp_2m_sde">DPM++ 2M SDE</option>
+              <option value="k_dpmpp_2m">DPM++ 2M</option>
+              <option value="k_dpmpp_sde">DPM++ SDE</option>
+            </select>
+          </div>
+          <div class="row-between mt-8">
+            <label class="check-inline">
+              <input type="checkbox" id="varietyCheck" />
+              <span>Variety+</span>
+            </label>
+            <div class="inline-group">
+              <span class="label-xs">Rescale</span>
+              <input type="number" id="rescaleInput" class="input input-xs" value="0" min="0" max="1" step="0.05" />
+            </div>
+          </div>
+          <div class="row-between mt-8">
+            <label class="label-xs">Noise Schedule</label>
+            <select id="scheduleSelect" class="select select-sm">
+              <option value="karras">karras</option>
+              <option value="native">native</option>
+              <option value="exponential">exponential</option>
+              <option value="polyexponential">polyexponential</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- OpenAI 兼容图像参数（兼容图像 API / Grok / 中转站） -->
+        <section class="card openai-only" id="openaiParamsCard" hidden>
+          <div class="row-between">
+            <label class="label-xs">渲染质量 (Quality)</label>
+            <select id="openaiQualitySelect" class="select select-sm">
+              <option value="auto">自动 (auto)</option>
+              <option value="low">低 (low·最快)</option>
+              <option value="medium">中 (medium)</option>
+              <option value="high">高 (high)</option>
+              <option value="xhigh">极高 (xhigh)</option>
+              <option value="max">最高 (max)</option>
+            </select>
+          </div>
+          <div class="row-between mt-8" id="openaiComplexityRow">
+            <label class="label-xs">构图复杂度 (Complexity)</label>
+            <select id="openaiComplexitySelect" class="select select-sm">
+              <option value="auto">默认</option>
+              <option value="low">低 (low)</option>
+              <option value="medium">中 (medium)</option>
+              <option value="high">高 (high)</option>
+            </select>
+          </div>
+          <div class="row-between mt-8" id="openaiBackgroundRow">
+            <label class="label-xs">背景 (Background)</label>
+            <select id="openaiBackgroundSelect" class="select select-sm">
+              <option value="auto">自动</option>
+              <option value="opaque">不透明 (opaque)</option>
+              <option value="transparent">透明背景 (PNG)</option>
+            </select>
+          </div>
+        </section>
+      </div>
+
+      <!-- 底部固定生成按钮 -->
+      <div class="panel-footer">
+        <button class="btn btn-primary btn-generate" id="btnGenerate">
+          <span id="genBtnText">生成 1 张图片</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 中间主画布 -->
+    <section class="panel-center">
+      <div class="canvas-stage" id="canvasStage">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon">✦</div>
+          <p>这里会陈列你的图片与视频作品</p>
+          <span>顶部可随时切换「图像生成 / 视频生成」，按 Ctrl + Enter 快速开始</span>
+        </div>
+        <img id="mainImage" alt="生成结果" hidden />
+        <video id="mainVideo" controls loop playsinline hidden></video>
+        <div class="loading-overlay" id="loadingOverlay" hidden>
+          <div class="spinner"></div>
+          <p id="loadingText">正在生成中...</p>
+        </div>
+      </div>
+
+      <!-- 底部快捷操作栏 -->
+      <div class="canvas-toolbar" id="canvasToolbar" hidden>
+        <div class="toolbar-info">
+          <span class="meta-pill" id="metaModel">--</span>
+          <span class="meta-pill" id="metaSize">--</span>
+          <span class="meta-pill clickable" id="metaSeed" title="点击复用种子">Seed: --</span>
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn btn-sm btn-secondary" id="btnReuseSeed">复用种子</button>
+          <button class="btn btn-sm btn-secondary" id="btnUseAsI2i">设为底图</button>
+          <button class="btn btn-sm btn-secondary" id="btnSendToVideo" title="把当前图片作为首帧切换到视频生成模式">转图生视频</button>
+          <button class="btn btn-sm btn-secondary" id="btnApplyForm">回填参数</button>
+          <a class="btn btn-sm btn-secondary" id="btnDownload" download>下载</a>
+          <button class="btn btn-sm btn-danger" id="btnDeleteCurrent">删除</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧历史画廊 -->
+    <aside class="panel-right">
+      <div class="history-header">
+        <span>历史作品 <span id="historyCount" class="badge-count">0</span></span>
+        <div class="inline-group">
+          <button class="btn btn-sm btn-secondary" id="btnManageHistory" aria-pressed="false">选择</button>
+          <button class="btn btn-icon" id="btnRefreshHistory" title="刷新历史" aria-label="刷新历史">↻</button>
+        </div>
+      </div>
+      <div class="history-filter" id="historyFilter">
+        <button type="button" class="filter-chip active" data-filter="all">全部</button>
+        <button type="button" class="filter-chip" data-filter="image">图片</button>
+        <button type="button" class="filter-chip" data-filter="video">视频</button>
+      </div>
+      <div class="history-selection" id="historySelection" hidden>
+        <div class="row-between">
+          <label class="check-inline"><input type="checkbox" id="historySelectAll" />全选</label>
+          <span class="label-xs" id="historySelectedCount" role="status" aria-live="polite">已选 0 项</span>
+        </div>
+        <button class="btn btn-sm btn-danger" id="btnDeleteSelected" disabled>删除所选</button>
+      </div>
+      <p class="history-empty" id="historyEmpty" hidden>暂无历史作品</p>
+      <div class="history-grid" id="historyGrid"></div>
+    </aside>
+  </main>
+
+  <!-- 多密钥库管理弹窗 -->
+  <div class="modal-backdrop" id="keyModal" hidden>
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3>密钥库与模型渠道管理</h3>
+          <span class="hint-text" id="storePathHint">明文保存在 studio/profiles.json，可直接复制备份迁移</span>
+        </div>
+        <button class="btn btn-icon" id="btnCloseKeyModal">×</button>
+      </div>
+      <div class="modal-body profile-modal-body">
+        <!-- 左栏：已保存的密钥列表 -->
+        <div class="profile-sidebar">
+          <div class="profile-sidebar-actions">
+            <button class="btn btn-sm btn-primary" id="btnNewProfile">+ 新建渠道</button>
+            <button class="btn btn-sm btn-secondary" id="btnExportProfiles" title="导出明文 JSON 方便迁移">导出</button>
+            <button class="btn btn-sm btn-secondary" id="btnImportProfiles" title="从 JSON 导入">导入</button>
+            <input type="file" id="importProfilesInput" accept="application/json,.json" hidden />
+          </div>
+          <div class="quick-templates">
+            <span class="label-xs">快捷模板：</span>
+            <button class="chip" data-tpl="custom">自定义视频</button>
+            <button class="chip" data-tpl="imageApi">自定义图像</button>
+            <button class="chip" data-tpl="grok">Grok图</button>
+            <button class="chip" data-tpl="video">视频站</button>
+            <button class="chip" data-tpl="novelai">NovelAI</button>
+          </div>
+          <div class="profile-list" id="profileList"></div>
+        </div>
+
+        <!-- 右栏：当前编辑表单 -->
+        <div class="profile-editor">
+          <div class="form-row">
+            <label class="label-xs">配置名称（方便区分中转站、生图或视频渠道）</label>
+            <input type="text" id="profName" class="input mt-4" placeholder="如：我的中转站 - 视频 / 自定义图像 专用" />
+          </div>
+
+          <div class="form-grid-2 mt-8">
+            <div>
+              <label class="label-xs">接口类型</label>
+              <select id="profType" class="select mt-4">
+                <option value="openai-image">图像 · OpenAI 兼容（中转站 / 自定义图像 / Grok）</option>
+                <option value="openai-video">视频 · 异步视频接口（Grok / Veo / Kling / 中转站）</option>
+                <option value="novelai">图像 · NovelAI 原生接口</option>
+              </select>
+            </div>
+            <div id="profStyleWrap">
+              <label class="label-xs">图像请求风格</label>
+              <select id="profStyle" class="select mt-4">
+                <option value="auto">自动识别（按模型名判断）</option>
+                <option value="openai">OpenAI / 兼容图像 API 格式</option>
+                <option value="grok">Grok Imagine 格式（比例/1k/2k）</option>
+              </select>
+            </div>
+            <div id="profVideoProtoWrap" hidden>
+              <label class="label-xs">视频协议格式</label>
+              <select id="profVideoProto" class="select mt-4">
+                <option value="auto">自动识别（自定义/Grok→/videos/generations，其它→/videos）</option>
+                <option value="custom-videos">自定义视频 (/v1/videos/generations)</option>
+                <option value="grok-videos">Grok / xAI (/v1/videos/generations)</option>
+                <option value="openai-videos">OpenAI / NewAPI 标准 (/v1/videos)</option>
+                <option value="unified-video">聚合统一格式 (/v1/video/generations)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row mt-8">
+            <label class="label-xs">接口地址 Base URL</label>
+            <input type="text" id="profBaseUrl" class="input mt-4" placeholder="如 https://video.example.invalid 或 https://你的中转站域名/v1" />
+          </div>
+
+          <div class="form-row mt-8">
+            <label class="label-xs">密钥环境变量名（推荐：留空下方明文密钥时自动读取环境变量）</label>
+            <input type="text" id="profApiKeyEnv" class="input mt-4" placeholder="如 VIDEO_API_KEY" />
+          </div>
+
+          <div class="form-row mt-8">
+            <div class="row-between">
+              <label class="label-xs">API 密钥（明文保存到本地 profiles.json；配置环境变量时建议留空）</label>
+              <button type="button" class="chip" id="btnToggleKeyVis">显示明文</button>
+            </div>
+            <input type="password" id="profApiKey" class="input mt-4" placeholder="sk-... / xai-... / pst-...（留空则读取上方环境变量或本机凭据）" />
+          </div>
+
+          <div class="form-row mt-8">
+            <div class="row-between">
+              <label class="label-xs">可选模型列表（每行一个，第一行为默认模型）</label>
+              <button type="button" class="chip" id="btnFetchModels" title="从该中转站拉取 /v1/models 列表">拉取可用模型</button>
+            </div>
+            <textarea id="profModels" class="textarea mt-4" rows="4" placeholder="gpt-image-example&#10;grok-imagine-image-2.0"></textarea>
+          </div>
+
+          <div class="form-row mt-8">
+            <label class="check-inline">
+              <input type="checkbox" id="profTranslate" />
+              <span>默认自动把中文提示词翻译为英文（NovelAI 建议开启，现代图像/视频模型建议关闭）</span>
+            </label>
+          </div>
+
+          <div class="form-row mt-8">
+            <label class="label-xs">备注（可选）</label>
+            <input type="text" id="profNotes" class="input mt-4" placeholder="例如：A站视频主号、按次计费等" />
+          </div>
+
+          <div id="keyCheckMsg" class="status-msg mt-10"></div>
+
+          <div class="profile-editor-footer mt-10">
+            <div class="inline-group">
+              <button class="btn btn-sm btn-danger" id="btnDeleteProfile">删除此配置</button>
+              <button class="btn btn-sm btn-secondary" id="btnDuplicateProfile">复制一份</button>
+            </div>
+            <div class="inline-group">
+              <button class="btn btn-secondary" id="btnTestProfile">测试连接</button>
+              <button class="btn btn-primary" id="btnSaveProfile">保存并启用</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 局部重绘遮罩弹窗 -->
+  <div class="modal-backdrop" id="inpaintModal" hidden>
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>局部重绘遮罩（白色区域将被重绘）</h3>
+        <button class="btn btn-icon" id="btnCloseInpaint">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="inpaint-tools">
+          <button class="btn btn-sm btn-secondary active" id="toolBrush">画笔</button>
+          <button class="btn btn-sm btn-secondary" id="toolErase">擦除</button>
+          <label class="inline-group">
+            <span class="label-xs">笔刷大小</span>
+            <input type="range" id="brushSizeRange" min="8" max="120" value="40" />
+          </label>
+          <button class="btn btn-sm btn-ghost" id="btnClearMask">清空遮罩</button>
+        </div>
+        <div class="inpaint-canvas-wrap">
+          <canvas id="inpaintBgCanvas"></canvas>
+          <canvas id="inpaintMaskCanvas"></canvas>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btnCancelInpaint">取消</button>
+        <button class="btn btn-primary" id="btnSaveInpaint">保存遮罩</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="artistModal" hidden>
+    <form class="modal modal-lg" id="artistForm" role="dialog" aria-modal="true" aria-labelledby="artistModalTitle">
+      <div class="modal-header">
+        <h3 id="artistModalTitle">添加画师串</h3>
+        <button type="button" class="btn btn-icon" id="btnCloseArtist" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <label class="form-row" for="artistNameInput">
+          <span class="label">名称</span>
+          <input id="artistNameInput" class="input mt-8" placeholder="例如：我的插画风格" required />
+        </label>
+        <label class="form-row mt-10" for="artistTagsInput">
+          <span class="label">画师串</span>
+          <textarea id="artistTagsInput" class="textarea mt-8" rows="7" placeholder="输入此风格的提示词" required></textarea>
+        </label>
+        <label class="form-row mt-10" for="artistNegativeInput">
+          <span class="label">画师专属负面提示词（可选）</span>
+          <textarea id="artistNegativeInput" class="textarea mt-8" rows="3" placeholder="与此画师串绑定的负面提示词，生成时与通用负面词合并"></textarea>
+        </label>
+        <p class="hint-text mt-8">保存到本地共用画师库，工作台与 skill 均可按名称复用。内容中的权重、换行和标点会原样保存。</p>
+        <div id="artistSaveMsg" class="status-msg err mt-8" role="status"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnCancelArtist">取消</button>
+        <button type="submit" class="btn btn-primary" id="btnSaveArtist">保存并选用</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- AI 翻译设置弹窗 -->
+  <div class="modal-backdrop" id="transModal" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>AI 翻译设置（OpenAI 兼容）</h3>
+        <button class="btn btn-icon" id="btnCloseTransModal">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint-text">
+          填写后，开启中译英时将通过大模型精准转换为英文提示词；留空则使用内置词典 + Google 翻译。
+        </p>
+        <input type="text" id="transBaseUrl" class="input mt-10" placeholder="接口地址，如 https://api.deepseek.com/v1" />
+        <input type="password" id="transApiKey" class="input mt-8" placeholder="API Key (sk-...)" />
+        <input type="text" id="transModel" class="input mt-8" placeholder="模型名，如 deepseek-chat" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btnClearTrans">清空配置</button>
+        <button class="btn btn-primary" id="btnSaveTrans">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

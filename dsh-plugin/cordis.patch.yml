@@ -1,0 +1,4 @@
+- insert:
+    - id: local-novelai-image
+      name: '@local/dsh-novelai-image'
+      config: {}

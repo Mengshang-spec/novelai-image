@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "NovelAI images",
+    "description": "Generate NovelAI images in chat with raw prompts, character profiles, 15 artist presets, previews and saved-result recovery. Uses V5 Full at 28 steps, a bundled engine and existing credentials."
+  }
+}
