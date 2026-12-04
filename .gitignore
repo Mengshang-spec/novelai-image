@@ -22,3 +22,7 @@ __pycache__/
 /studio/*.json
 /dsh-plugin/config/*
 !/dsh-plugin/config/.gitkeep
+
+# Local profile exports and standalone private file
+studio-profiles-*.json
+/*.html
