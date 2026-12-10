@@ -16,7 +16,7 @@ const allowedKeys = new Set([
   'prompt', 'negative_prompt', 'model', 'width', 'height', 'steps', 'scale',
   'seed', 'count', 'output_dir', 'sampler', 'cfg_rescale',
   'action', 'image_path', 'strength', 'noise', 'extra_noise_seed',
-  'artist', 'artist_tags',
+  'artist', 'artist_tags', 'char_captions',
 ]);
 
 function numberIn(value, name, min, max, integer = false) {
@@ -59,6 +59,23 @@ export function normalize(input) {
     for (const key of ['image_path', 'strength', 'noise', 'extra_noise_seed']) {
       if (input[key] !== undefined) throw new Error(`${key} requires img2img.`);
     }
+  }
+  if (input.char_captions !== undefined) {
+    if (!Array.isArray(input.char_captions)) throw new Error('char_captions must be an array.');
+    if (input.char_captions.length > 6) throw new Error('char_captions supports at most 6 characters.');
+    config.char_captions = input.char_captions.map((entry, index) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`char_captions[${index}] must be an object.`);
+      if (typeof entry.char_caption !== 'string' || !entry.char_caption.trim()) throw new Error(`char_captions[${index}].char_caption is required.`);
+      const centers = entry.centers ?? [{ x: 0.5, y: 0.5 }];
+      if (!Array.isArray(centers) || !centers.length) throw new Error(`char_captions[${index}].centers must be a non-empty array.`);
+      return {
+        char_caption: entry.char_caption.trim(),
+        centers: centers.map(point => ({
+          x: numberIn(point?.x, `char_captions[${index}].centers.x`, 0, 1),
+          y: numberIn(point?.y, `char_captions[${index}].centers.y`, 0, 1),
+        })),
+      };
+    });
   }
   if (config.model !== 'nai-diffusion-5-full') throw new Error('Only V5 Full (nai-diffusion-5-full) is supported.');
   for (const key of ['negative_prompt', 'sampler', 'output_dir']) {
@@ -106,10 +123,12 @@ export function buildPayload(config, seed = config.seed, image = null) {
       autoSmea: false, legacy_uc: false,
       deliberate_euler_ancestral_bug: false, prefer_brownian: true,
       normalize_reference_strength_multiple: true,
-      characterPrompts: [],
+      characterPrompts: (config.char_captions ?? []).map(entry => ({
+        prompt: entry.char_caption, uc: '', center: entry.centers[0], enabled: true,
+      })),
       v4_prompt: {
-        caption: { base_caption: config.prompt, char_captions: [] },
-        use_coords: false, use_order: true,
+        caption: { base_caption: config.prompt, char_captions: config.char_captions ?? [] },
+        use_coords: Boolean(config.char_captions?.length), use_order: true,
       },
       v4_negative_prompt: {
         caption: { base_caption: config.negative_prompt, char_captions: [] },

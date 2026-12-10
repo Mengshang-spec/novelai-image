@@ -97,6 +97,7 @@
           </div>
           <div class="tab-pane active" id="pane-pos">
             <textarea id="promptInput" class="textarea" rows="5" placeholder="输入提示词（支持中英文），按 Ctrl+Enter 快速生成..."></textarea>
+            <p class="hint-text mt-8 image-only">正负提示词可一起复制粘贴（Ctrl+V），无需带“正面提示词”标题；只要包含“负面提示词 / 反向提示词 / Negative prompt”等标识，会自动把另一部分填入正面框。</p>
             <div class="hint-row">
               <span id="artistPreview" class="hint-text"></span>
               <span class="hint-shortcut">Ctrl + Enter 生成</span>
@@ -715,7 +716,7 @@
         </label>
         <label class="form-row mt-10" for="artistTagsInput">
           <span class="label">画师串</span>
-          <textarea id="artistTagsInput" class="textarea mt-8" rows="7" placeholder="输入此风格的提示词" required></textarea>
+          <textarea id="artistTagsInput" class="textarea mt-8" rows="7" placeholder="粘贴完整画师串，支持多位画师及 1.2::artist:名称:: 权重语法" required></textarea>
         </label>
         <label class="form-row mt-10" for="artistNegativeInput">
           <span class="label">画师专属负面提示词（可选）</span>
@@ -756,6 +757,7 @@
   <!-- Toast 提示 -->
   <div class="toast-container" id="toastContainer"></div>
 
+  <script src="/prompt-paste.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

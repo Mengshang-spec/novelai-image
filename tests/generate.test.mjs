@@ -193,3 +193,36 @@ test('batch failure records completed images, wraps seeds, and does not retry', 
     fs.rmSync(temp,{recursive:true,force:true});
   }
 });
+
+test('char_captions flow into v4_prompt and characterPrompts', () => {
+  const config = normalize({
+    prompt: 'base scene',
+    seed: 1,
+    char_captions: [
+      {char_caption: '1girl, white pantyhose', centers: [{x: 0.5, y: 0.6}]},
+      {char_caption: '1boy, muscular', centers: [{x: 0.85, y: 0.3}]},
+    ],
+  });
+  const payload = buildPayload(config, 1, null);
+  assert.equal(payload.parameters.v4_prompt.use_coords, true);
+  assert.equal(payload.parameters.v4_prompt.caption.base_caption, 'base scene');
+  assert.equal(payload.parameters.v4_prompt.caption.char_captions.length, 2);
+  assert.deepEqual(payload.parameters.v4_prompt.caption.char_captions[1].centers[0], {x: 0.85, y: 0.3});
+  assert.equal(payload.parameters.characterPrompts.length, 2);
+  assert.equal(payload.parameters.characterPrompts[0].prompt, '1girl, white pantyhose');
+  assert.deepEqual(payload.parameters.characterPrompts[1].center, {x: 0.85, y: 0.3});
+});
+
+test('char_captions default to disabled coords when absent', () => {
+  const payload = buildPayload(normalize({prompt: 'cat', seed: 1}), 1, null);
+  assert.equal(payload.parameters.v4_prompt.use_coords, false);
+  assert.deepEqual(payload.parameters.v4_prompt.caption.char_captions, []);
+  assert.deepEqual(payload.parameters.characterPrompts, []);
+});
+
+test('char_captions reject bad shapes and over six characters', () => {
+  assert.throws(() => normalize({prompt: 'cat', char_captions: 'nope'}), /must be an array/);
+  assert.throws(() => normalize({prompt: 'cat', char_captions: [{char_caption: ''}]}), /char_caption is required/);
+  assert.throws(() => normalize({prompt: 'cat', char_captions: [{char_caption: '1girl', centers: [{x: 2, y: 0.5}]}]}), /centers\.x/);
+  assert.throws(() => normalize({prompt: 'cat', char_captions: Array.from({length: 7}, () => ({char_caption: '1girl'}))}), /at most 6/);
+});

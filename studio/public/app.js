@@ -1965,6 +1965,14 @@ function bindEvents() {
     }
   });
 
+  bindPromptBundlePaste({
+    root: document,
+    positiveInput: $('promptInput'),
+    negativeInput: $('negInput'),
+    isEnabled: () => state.mode === 'image',
+    onPaste: () => toast('已分别填入正面和负面提示词', 'ok'),
+  });
+
   // 提示词 Tabs
   document.querySelectorAll('.tab').forEach(tab => {
     tab.onclick = () => {
